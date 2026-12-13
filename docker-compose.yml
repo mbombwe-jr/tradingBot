@@ -1,0 +1,49 @@
+services:
+  mt5:
+    image: sammykinuthia/metatrader5:latest
+    container_name: mt5
+    shm_size: "512mb"
+    volumes:
+      - ./mt5_data:/config
+      - ./mt5/start-mt5.sh:/usr/local/bin/start-mt5.sh:ro
+      - ./mt5/bridge_server.py:/opt/bridge/bridge_server.py:ro
+      - ./mt5/wine_ipc_patch.py:/opt/bridge/wine_ipc_patch.py:ro
+    environment:
+      - CUSTOM_USER=${VNC_USER}
+      - PASSWORD=${VNC_PASSWORD}
+      - VNC_PASSWORD=${VNC_PASSWORD}
+      - MT5_SERVER=${MT5_SERVER}
+      - MT5_LOGIN=${MT5_LOGIN}
+      - MT5_PASSWORD=${MT5_PASSWORD}
+      - TZ=UTC
+      - BRIDGE_PORT=8001
+      - BRIDGE_TOKEN=${BRIDGE_TOKEN:-}
+      # Without these, first-run Wine prefix setup hangs forever: the Bluetooth driver (needs D-Bus)
+      # and the Mono/Gecko installer dialogs. MT5 needs none of them.
+      - WINEDLLOVERRIDES=winebth.sys=d;mscoree,mshtml=
+    ports:
+      - "127.0.0.1:3031:3000"
+    # The bridge (8001) is deliberately not published: only containers on this compose network can reach it.
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD-SHELL", 'curl -fsu "$$CUSTOM_USER:$$PASSWORD" -o /dev/null http://localhost:3000/ || exit 1']
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+    restart: unless-stopped
+
+  bot:
+    build: .
+    container_name: tradingbot
+    depends_on:
+      mt5:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      - BRIDGE_URL=http://mt5:8001
+      - TZ=UTC
+    mem_limit: 256m
+    restart: unless-stopped
+    stop_grace_period: 15s

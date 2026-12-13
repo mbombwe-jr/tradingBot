@@ -1,0 +1,8 @@
+.git
+mt5_data
+mt5
+tests
+tools
+__pycache__
+*.pyc
+.env
